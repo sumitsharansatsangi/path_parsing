@@ -5,13 +5,16 @@ import 'package:path_parsing/path_parsing.dart';
 import 'package:path_parsing/src/path_segment_type.dart';
 import 'package:test/test.dart';
 
-// TODO(dnfield): a bunch of better tests could be written to track that commands are actually called with expected values/order
-// For now we just want to know that something gets emitted and no exceptions are thrown (that's all the legacy tests really did anyway).
 class TestPathProxy extends PathProxy {
-  bool called = false;
+  final List<String> commands = <String>[];
+
+  bool get called => commands.isNotEmpty;
+
+  String _format(double value) => value.toStringAsFixed(4);
+
   @override
   void close() {
-    called = true;
+    commands.add('close()');
   }
 
   @override
@@ -23,17 +26,19 @@ class TestPathProxy extends PathProxy {
     double x3,
     double y3,
   ) {
-    called = true;
+    commands.add(
+      'cubicTo(${_format(x1)}, ${_format(y1)}, ${_format(x2)}, ${_format(y2)}, ${_format(x3)}, ${_format(y3)})',
+    );
   }
 
   @override
   void lineTo(double x, double y) {
-    called = true;
+    commands.add('lineTo(${_format(x)}, ${_format(y)})');
   }
 
   @override
   void moveTo(double x, double y) {
-    called = true;
+    commands.add('moveTo(${_format(x)}, ${_format(y)})');
   }
 }
 
@@ -50,6 +55,12 @@ void main() {
       () => writeSvgPathDataToPath(input, TestPathProxy()),
       throwsStateError,
     );
+  }
+
+  void assertCommands(String input, List<String> expectedCommands) {
+    final proxy = TestPathProxy();
+    writeSvgPathDataToPath(input, proxy);
+    expect(proxy.commands, orderedEquals(expectedCommands));
   }
 
   test('Valid Paths', () {
@@ -181,6 +192,27 @@ M19.0281,19.40466 20.7195,19.40466 20.7195,15.71439 24.11486,15.71439 24.11486,1
     assertInvalidPath('M1,1T2,3 4');
     assertInvalidPath('M1,1a2,3,4,0,0,5,6 7');
     assertInvalidPath('M1,1A2,3,4,0,0,5,6 7');
+  });
+
+  test('Emits normalized command sequences', () {
+    assertCommands('M1,2,3,4h5v6z', <String>[
+      'moveTo(1.0000, 2.0000)',
+      'lineTo(3.0000, 4.0000)',
+      'lineTo(8.0000, 4.0000)',
+      'lineTo(8.0000, 10.0000)',
+      'close()',
+    ]);
+
+    assertCommands('M10,10 s5,0 10,10', <String>[
+      'moveTo(10.0000, 10.0000)',
+      'cubicTo(10.0000, 10.0000, 15.0000, 10.0000, 20.0000, 20.0000)',
+    ]);
+
+    assertCommands('M10,10 q10,10 20,0 t20,0', <String>[
+      'moveTo(10.0000, 10.0000)',
+      'cubicTo(16.6667, 16.6667, 23.3333, 16.6667, 30.0000, 10.0000)',
+      'cubicTo(36.6667, 3.3333, 43.3333, 3.3333, 50.0000, 10.0000)',
+    ]);
   });
 
   test('Missing commands/numbers/flags', () {

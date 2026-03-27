@@ -10,12 +10,6 @@
 //   * https://github.com/chromium/chromium/blob/master/third_party/blink/renderer/core/html/parser/html_parser_idioms.h (IsHTMLSpace)
 //   * https://github.com/chromium/chromium/blob/master/third_party/blink/renderer/core/svg/svg_path_parser_test.cc
 
-// TODO(stuartmorgan): Remove public_member_api_docs, adding documentation for
-//  all public members.
-// TODO(stuartmorgan): Remove library_private_types_in_public_api and do a
-//  breaking change to not use _PathOffset in public APIs.
-// ignore_for_file: public_member_api_docs, library_private_types_in_public_api
-
 import 'dart:math' as math show atan2, cos, max, pi, pow, sin, sqrt, tan;
 
 import 'package:meta/meta.dart';
@@ -38,8 +32,13 @@ void writeSvgPathDataToPath(String? svg, PathProxy path) {
 
 /// A receiver for normalized [PathSegmentData].
 abstract class PathProxy {
+  /// Starts a new sub-path at the given coordinates.
   void moveTo(double x, double y);
+
+  /// Adds a straight line from the current point to the given coordinates.
   void lineTo(double x, double y);
+
+  /// Adds a cubic bezier segment ending at (`x3`, `y3`).
   void cubicTo(
     double x1,
     double y1,
@@ -48,6 +47,8 @@ abstract class PathProxy {
     double x3,
     double y3,
   );
+
+  /// Closes the current sub-path.
   void close();
 }
 
@@ -84,14 +85,14 @@ class _PathOffset {
     return other is _PathOffset && other.dx == dx && other.dy == dy;
   }
 
-  // TODO(dnfield): Use a real hashing function - but this should at least be better than the default.
   @override
-  int get hashCode => (((17 * 23) ^ dx.hashCode) * 23) ^ dy.hashCode;
+  int get hashCode => Object.hash(dx, dy);
 }
 
 const double _twoPiFloat = math.pi * 2.0;
 const double _piOverTwoFloat = math.pi / 2.0;
 
+/// Parses an SVG path string into [PathSegmentData] values.
 class SvgPathStringSource {
   SvgPathStringSource(this._string)
     : assert(_string != null), // ignore: unnecessary_null_comparison
@@ -330,14 +331,17 @@ class SvgPathStringSource {
     }
   }
 
+  /// Whether there is more input to parse.
   bool get hasMoreData => _idx < _length;
 
+  /// Parses all remaining segments from the source string.
   Iterable<PathSegmentData> parseSegments() sync* {
     while (hasMoreData) {
       yield parseSegment();
     }
   }
 
+  /// Parses the next path segment from the source string.
   PathSegmentData parseSegment() {
     assert(hasMoreData);
     final segment = PathSegmentData();
@@ -368,12 +372,12 @@ class SvgPathStringSource {
     switch (segment.command) {
       case SvgPathSegType.cubicToRel:
       case SvgPathSegType.cubicToAbs:
-        segment.point1 = _PathOffset(_parseNumber(), _parseNumber());
+        segment._point1 = _PathOffset(_parseNumber(), _parseNumber());
         continue cubic_smooth;
       case SvgPathSegType.smoothCubicToRel:
       cubic_smooth:
       case SvgPathSegType.smoothCubicToAbs:
-        segment.point2 = _PathOffset(_parseNumber(), _parseNumber());
+        segment._point2 = _PathOffset(_parseNumber(), _parseNumber());
         continue quad_smooth;
       case SvgPathSegType.moveToRel:
       case SvgPathSegType.moveToAbs:
@@ -382,32 +386,32 @@ class SvgPathStringSource {
       case SvgPathSegType.smoothQuadToRel:
       quad_smooth:
       case SvgPathSegType.smoothQuadToAbs:
-        segment.targetPoint = _PathOffset(_parseNumber(), _parseNumber());
+        segment._targetPoint = _PathOffset(_parseNumber(), _parseNumber());
       case SvgPathSegType.lineToHorizontalRel:
       case SvgPathSegType.lineToHorizontalAbs:
-        segment.targetPoint = _PathOffset(
+        segment._targetPoint = _PathOffset(
           _parseNumber(),
-          segment.targetPoint.dy,
+          segment._targetPoint.dy,
         );
       case SvgPathSegType.lineToVerticalRel:
       case SvgPathSegType.lineToVerticalAbs:
-        segment.targetPoint = _PathOffset(
-          segment.targetPoint.dx,
+        segment._targetPoint = _PathOffset(
+          segment._targetPoint.dx,
           _parseNumber(),
         );
       case SvgPathSegType.close:
         _skipOptionalSvgSpaces();
       case SvgPathSegType.quadToRel:
       case SvgPathSegType.quadToAbs:
-        segment.point1 = _PathOffset(_parseNumber(), _parseNumber());
-        segment.targetPoint = _PathOffset(_parseNumber(), _parseNumber());
+        segment._point1 = _PathOffset(_parseNumber(), _parseNumber());
+        segment._targetPoint = _PathOffset(_parseNumber(), _parseNumber());
       case SvgPathSegType.arcToRel:
       case SvgPathSegType.arcToAbs:
-        segment.point1 = _PathOffset(_parseNumber(), _parseNumber());
+        segment._point1 = _PathOffset(_parseNumber(), _parseNumber());
         segment.arcAngle = _parseNumber();
         segment.arcLarge = _parseArcFlag();
         segment.arcSweep = _parseArcFlag();
-        segment.targetPoint = _PathOffset(_parseNumber(), _parseNumber());
+        segment._targetPoint = _PathOffset(_parseNumber(), _parseNumber());
       case SvgPathSegType.unknown:
         throw StateError('Unknown segment command');
     }
@@ -416,9 +420,7 @@ class SvgPathStringSource {
   }
 }
 
-@Deprecated('Utility function that should not be public.')
-// TODO(kevmoo): Remove this in the next release https://github.com/flutter/flutter/issues/157940
-_PathOffset reflectedPoint(
+_PathOffset _reflectedPoint(
   _PathOffset reflectedIn,
   _PathOffset pointToReflect,
 ) {
@@ -431,104 +433,116 @@ _PathOffset reflectedPoint(
 const double _kOneOverThree = 1.0 / 3.0;
 
 /// Blend the points with a ratio (1/3):(2/3).
-@Deprecated('Utility function that should not be public.')
-// TODO(kevmoo): Remove this in the next release https://github.com/flutter/flutter/issues/157940
-_PathOffset blendPoints(_PathOffset p1, _PathOffset p2) {
+_PathOffset _blendPoints(_PathOffset p1, _PathOffset p2) {
   return _PathOffset(
     (p1.dx + 2 * p2.dx) * _kOneOverThree,
     (p1.dy + 2 * p2.dy) * _kOneOverThree,
   );
 }
 
-bool isCubicCommand(SvgPathSegType command) {
+bool _isCubicCommand(SvgPathSegType command) {
   return command == SvgPathSegType.cubicToAbs ||
       command == SvgPathSegType.cubicToRel ||
       command == SvgPathSegType.smoothCubicToAbs ||
       command == SvgPathSegType.smoothCubicToRel;
 }
 
-bool isQuadraticCommand(SvgPathSegType command) {
+bool _isQuadraticCommand(SvgPathSegType command) {
   return command == SvgPathSegType.quadToAbs ||
       command == SvgPathSegType.quadToRel ||
       command == SvgPathSegType.smoothQuadToAbs ||
       command == SvgPathSegType.smoothQuadToRel;
 }
 
-// TODO(dnfield): This can probably be cleaned up a bit.  Some of this was designed in such a way to pack data/optimize for C++
-// There are probably better/clearer ways to do it for Dart.
+/// The parsed data for a single SVG path segment.
 class PathSegmentData {
+  /// Creates an empty segment that can be populated during parsing.
   PathSegmentData()
     : command = SvgPathSegType.unknown,
       arcSweep = false,
       arcLarge = false;
 
-  @Deprecated('Utility member that should not be public.')
-  // TODO(kevmoo): Remove this in the next release https://github.com/flutter/flutter/issues/157940
-  _PathOffset get arcRadii => point1;
+  _PathOffset get _arcRadii => _point1;
 
   /// Angle in degrees.
-  double get arcAngle => point2.dx;
+  double get arcAngle => _point2.dx;
 
   /// In degrees.
-  set arcAngle(double angle) => point2 = _PathOffset(angle, point2.dy);
+  set arcAngle(double angle) => _point2 = _PathOffset(angle, _point2.dy);
 
-  double get r1 => arcRadii.dx;
-  double get r2 => arcRadii.dy;
+  /// The x-radius for arc commands.
+  double get r1 => _arcRadii.dx;
 
+  /// The y-radius for arc commands.
+  double get r2 => _arcRadii.dy;
+
+  /// Whether an arc should take the larger of the two possible sweeps.
   bool get largeArcFlag => arcLarge;
+
+  /// Whether an arc should sweep in the positive-angle direction.
   bool get sweepFlag => arcSweep;
 
-  double get x => targetPoint.dx;
-  double get y => targetPoint.dy;
+  /// The target x-coordinate for this segment.
+  double get x => _targetPoint.dx;
 
-  double get x1 => point1.dx;
-  double get y1 => point1.dy;
+  /// The target y-coordinate for this segment.
+  double get y => _targetPoint.dy;
 
-  double get x2 => point2.dx;
-  double get y2 => point2.dy;
+  /// The first control point x-coordinate, or arc radius x for arc commands.
+  double get x1 => _point1.dx;
 
+  /// The first control point y-coordinate, or arc radius y for arc commands.
+  double get y1 => _point1.dy;
+
+  /// The second control point x-coordinate.
+  double get x2 => _point2.dx;
+
+  /// The second control point y-coordinate.
+  double get y2 => _point2.dy;
+
+  /// The command type for this segment.
   SvgPathSegType command;
 
-  @Deprecated('Utility member that should not be public.')
-  // TODO(kevmoo): Remove this in the next release https://github.com/flutter/flutter/issues/157940
-  _PathOffset targetPoint = _PathOffset.zero;
+  _PathOffset _targetPoint = _PathOffset.zero;
 
-  @Deprecated('Utility member that should not be public.')
-  // TODO(kevmoo): Remove this in the next release https://github.com/flutter/flutter/issues/157940
-  _PathOffset point1 = _PathOffset.zero;
+  _PathOffset _point1 = _PathOffset.zero;
 
-  @Deprecated('Utility member that should not be public.')
-  // TODO(kevmoo): Remove this in the next release https://github.com/flutter/flutter/issues/157940
-  _PathOffset point2 = _PathOffset.zero;
+  _PathOffset _point2 = _PathOffset.zero;
+
+  /// Arc sweep flag for arc commands.
   bool arcSweep;
+
+  /// Arc large-arc flag for arc commands.
   bool arcLarge;
 
   @override
   String toString() {
-    return 'PathSegmentData{$command $targetPoint $point1 $point2 $arcSweep $arcLarge}';
+    return 'PathSegmentData{$command $_targetPoint $_point1 $_point2 $arcSweep $arcLarge}';
   }
 }
 
+/// Normalizes parsed segments and emits them to a [PathProxy].
 class SvgPathNormalizer {
   _PathOffset _currentPoint = _PathOffset.zero;
   _PathOffset _subPathPoint = _PathOffset.zero;
   _PathOffset _controlPoint = _PathOffset.zero;
   SvgPathSegType _lastCommand = SvgPathSegType.unknown;
 
+  /// Normalizes [segment] into absolute cubic/line/move operations.
   void emitSegment(PathSegmentData segment, PathProxy path) {
     final normSeg = segment;
     assert(_currentPoint != null); // ignore: unnecessary_null_comparison
     // Convert relative points to absolute points.
     switch (segment.command) {
       case SvgPathSegType.quadToRel:
-        normSeg.point1 += _currentPoint;
-        normSeg.targetPoint += _currentPoint;
+        normSeg._point1 += _currentPoint;
+        normSeg._targetPoint += _currentPoint;
       case SvgPathSegType.cubicToRel:
-        normSeg.point1 += _currentPoint;
+        normSeg._point1 += _currentPoint;
         continue smooth_rel;
       smooth_rel:
       case SvgPathSegType.smoothCubicToRel:
-        normSeg.point2 += _currentPoint;
+        normSeg._point2 += _currentPoint;
         continue arc_rel;
       case SvgPathSegType.moveToRel:
       case SvgPathSegType.lineToRel:
@@ -537,20 +551,20 @@ class SvgPathNormalizer {
       case SvgPathSegType.smoothQuadToRel:
       arc_rel:
       case SvgPathSegType.arcToRel:
-        normSeg.targetPoint += _currentPoint;
+        normSeg._targetPoint += _currentPoint;
       case SvgPathSegType.lineToHorizontalAbs:
-        normSeg.targetPoint = _PathOffset(
-          normSeg.targetPoint.dx,
+        normSeg._targetPoint = _PathOffset(
+          normSeg._targetPoint.dx,
           _currentPoint.dy,
         );
       case SvgPathSegType.lineToVerticalAbs:
-        normSeg.targetPoint = _PathOffset(
+        normSeg._targetPoint = _PathOffset(
           _currentPoint.dx,
-          normSeg.targetPoint.dy,
+          normSeg._targetPoint.dy,
         );
       case SvgPathSegType.close:
         // Reset m_currentPoint for the next path.
-        normSeg.targetPoint = _subPathPoint;
+        normSeg._targetPoint = _subPathPoint;
       // This switch is intentionally non-exhaustive.
       // ignore: no_default_cases
       default:
@@ -562,9 +576,9 @@ class SvgPathNormalizer {
     switch (segment.command) {
       case SvgPathSegType.moveToRel:
       case SvgPathSegType.moveToAbs:
-        _subPathPoint = normSeg.targetPoint;
+        _subPathPoint = normSeg._targetPoint;
         // normSeg.command = SvgPathSegType.moveToAbs;
-        path.moveTo(normSeg.targetPoint.dx, normSeg.targetPoint.dy);
+        path.moveTo(normSeg._targetPoint.dx, normSeg._targetPoint.dy);
       case SvgPathSegType.lineToRel:
       case SvgPathSegType.lineToAbs:
       case SvgPathSegType.lineToHorizontalRel:
@@ -572,61 +586,61 @@ class SvgPathNormalizer {
       case SvgPathSegType.lineToVerticalRel:
       case SvgPathSegType.lineToVerticalAbs:
         // normSeg.command = SvgPathSegType.lineToAbs;
-        path.lineTo(normSeg.targetPoint.dx, normSeg.targetPoint.dy);
+        path.lineTo(normSeg._targetPoint.dx, normSeg._targetPoint.dy);
       case SvgPathSegType.close:
         // normSeg.command = SvgPathSegType.close;
         path.close();
       case SvgPathSegType.smoothCubicToRel:
       case SvgPathSegType.smoothCubicToAbs:
-        if (!isCubicCommand(_lastCommand)) {
-          normSeg.point1 = _currentPoint;
+        if (!_isCubicCommand(_lastCommand)) {
+          normSeg._point1 = _currentPoint;
         } else {
-          normSeg.point1 = reflectedPoint(_currentPoint, _controlPoint);
+          normSeg._point1 = _reflectedPoint(_currentPoint, _controlPoint);
         }
         continue cubic_abs2;
       case SvgPathSegType.cubicToRel:
       cubic_abs2:
       case SvgPathSegType.cubicToAbs:
-        _controlPoint = normSeg.point2;
+        _controlPoint = normSeg._point2;
         // normSeg.command = SvgPathSegType.cubicToAbs;
         path.cubicTo(
-          normSeg.point1.dx,
-          normSeg.point1.dy,
-          normSeg.point2.dx,
-          normSeg.point2.dy,
-          normSeg.targetPoint.dx,
-          normSeg.targetPoint.dy,
+          normSeg._point1.dx,
+          normSeg._point1.dy,
+          normSeg._point2.dx,
+          normSeg._point2.dy,
+          normSeg._targetPoint.dx,
+          normSeg._targetPoint.dy,
         );
       case SvgPathSegType.smoothQuadToRel:
       case SvgPathSegType.smoothQuadToAbs:
-        if (!isQuadraticCommand(_lastCommand)) {
-          normSeg.point1 = _currentPoint;
+        if (!_isQuadraticCommand(_lastCommand)) {
+          normSeg._point1 = _currentPoint;
         } else {
-          normSeg.point1 = reflectedPoint(_currentPoint, _controlPoint);
+          normSeg._point1 = _reflectedPoint(_currentPoint, _controlPoint);
         }
         continue quad_abs2;
       case SvgPathSegType.quadToRel:
       quad_abs2:
       case SvgPathSegType.quadToAbs:
         // Save the unmodified control point.
-        _controlPoint = normSeg.point1;
-        normSeg.point1 = blendPoints(_currentPoint, _controlPoint);
-        normSeg.point2 = blendPoints(normSeg.targetPoint, _controlPoint);
+        _controlPoint = normSeg._point1;
+        normSeg._point1 = _blendPoints(_currentPoint, _controlPoint);
+        normSeg._point2 = _blendPoints(normSeg._targetPoint, _controlPoint);
         // normSeg.command = SvgPathSegType.cubicToAbs;
         path.cubicTo(
-          normSeg.point1.dx,
-          normSeg.point1.dy,
-          normSeg.point2.dx,
-          normSeg.point2.dy,
-          normSeg.targetPoint.dx,
-          normSeg.targetPoint.dy,
+          normSeg._point1.dx,
+          normSeg._point1.dy,
+          normSeg._point2.dx,
+          normSeg._point2.dy,
+          normSeg._targetPoint.dx,
+          normSeg._targetPoint.dy,
         );
       case SvgPathSegType.arcToRel:
       case SvgPathSegType.arcToAbs:
         if (!_decomposeArcToCubic(_currentPoint, normSeg, path)) {
           // On failure, emit a line segment to the target point.
           // normSeg.command = SvgPathSegType.lineToAbs;
-          path.lineTo(normSeg.targetPoint.dx, normSeg.targetPoint.dy);
+          path.lineTo(normSeg._targetPoint.dx, normSeg._targetPoint.dy);
           // } else {
           //   // decomposeArcToCubic() has already emitted the normalized
           //   // segments, so set command to PathSegArcAbs, to skip any further
@@ -639,10 +653,10 @@ class SvgPathNormalizer {
         throw StateError('Invalid command type in path');
     }
 
-    _currentPoint = normSeg.targetPoint;
+    _currentPoint = normSeg._targetPoint;
 
-    if (!isCubicCommand(segment.command) &&
-        !isQuadraticCommand(segment.command)) {
+    if (!_isCubicCommand(segment.command) &&
+        !_isQuadraticCommand(segment.command)) {
       _controlPoint = _currentPoint;
     }
 
@@ -661,22 +675,22 @@ class SvgPathNormalizer {
     // If rx = 0 or ry = 0 then this arc is treated as a straight line segment (a
     // "lineto") joining the endpoints.
     // http://www.w3.org/TR/SVG/implnote.html#ArcOutOfRangeParameters
-    double rx = arcSegment.arcRadii.dx.abs();
-    double ry = arcSegment.arcRadii.dy.abs();
+    double rx = arcSegment._arcRadii.dx.abs();
+    double ry = arcSegment._arcRadii.dy.abs();
     if (rx == 0 || ry == 0) {
       return false;
     }
 
     // If the current point and target point for the arc are identical, it should
     // be treated as a zero length path. This ensures continuity in animations.
-    if (arcSegment.targetPoint == currentPoint) {
+    if (arcSegment._targetPoint == currentPoint) {
       return false;
     }
 
     final double angle = radians(arcSegment.arcAngle);
 
     final _PathOffset midPointDistance =
-        (currentPoint - arcSegment.targetPoint) * 0.5;
+        (currentPoint - arcSegment._targetPoint) * 0.5;
 
     final pointTransform = Matrix4.identity();
     pointTransform.rotateZ(-angle);
@@ -700,11 +714,11 @@ class SvgPathNormalizer {
     }
     pointTransform.setIdentity();
 
-    pointTransform.scale(1.0 / rx, 1.0 / ry);
+    pointTransform.scaleByDouble(1.0 / rx, 1.0 / ry, 1.0, 1.0);
     pointTransform.rotateZ(-angle);
 
     _PathOffset point1 = _mapPoint(pointTransform, currentPoint);
-    _PathOffset point2 = _mapPoint(pointTransform, arcSegment.targetPoint);
+    _PathOffset point2 = _mapPoint(pointTransform, arcSegment._targetPoint);
     _PathOffset delta = point2 - point1;
 
     final double d = delta.dx * delta.dx + delta.dy * delta.dy;
@@ -737,7 +751,7 @@ class SvgPathNormalizer {
 
     pointTransform.setIdentity();
     pointTransform.rotateZ(angle);
-    pointTransform.scale(rx, ry);
+    pointTransform.scaleByDouble(rx, ry, 1.0, 1.0);
 
     // Some results of atan2 on some platform implementations are not exact
     // enough. So that we get more cubic curves than expected here. Adding 0.001f
@@ -768,9 +782,9 @@ class SvgPathNormalizer {
 
       final cubicSegment = PathSegmentData();
       cubicSegment.command = SvgPathSegType.cubicToAbs;
-      cubicSegment.point1 = _mapPoint(pointTransform, point1);
-      cubicSegment.point2 = _mapPoint(pointTransform, point2);
-      cubicSegment.targetPoint = _mapPoint(pointTransform, targetPoint);
+      cubicSegment._point1 = _mapPoint(pointTransform, point1);
+      cubicSegment._point2 = _mapPoint(pointTransform, point2);
+      cubicSegment._targetPoint = _mapPoint(pointTransform, targetPoint);
 
       path.cubicTo(
         cubicSegment.x1,
